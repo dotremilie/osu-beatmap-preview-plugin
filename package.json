@@ -1,7 +1,7 @@
 {
   "name": "osu-beatmap-preview-plugin",
   "private": true,
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Cross-browser extension popup for previewing osu! beatmaps.",
   "type": "module",
   "author": "dotremilie",
@@ -23,7 +23,7 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.3",
-    "osu-beatmap-preview": "^0.1.2",
+    "osu-beatmap-preview": "^0.1.3",
     "osu-classes": "^3.1.0",
     "osu-standard-stable": "^5.0.0",
     "react": "^19.0.0",
