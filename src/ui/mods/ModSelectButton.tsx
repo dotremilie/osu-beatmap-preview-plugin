@@ -2,14 +2,34 @@ import React from 'react';
 import {useBeatmapPreview} from "../../contexts/BeatmapPreviewContext";
 import ModButton from "./ModButton";
 import {ModBitwise} from "osu-classes";
+import ModBadgeIcon from "./ModBadgeIcon";
 
 const ModSelectButton = () => {
     const {modCombination} = useBeatmapPreview();
 
     const [open, setOpen] = React.useState(false);
+    const containerRef = React.useRef<HTMLDivElement | null>(null);
+
+    React.useEffect(() => {
+        if (!open) {
+            return;
+        }
+
+        const handlePointerDown = (event: PointerEvent) => {
+            if (!(event.target instanceof Node) || containerRef.current?.contains(event.target)) {
+                return;
+            }
+
+            setOpen(false);
+        };
+
+        document.addEventListener("pointerdown", handlePointerDown);
+
+        return () => document.removeEventListener("pointerdown", handlePointerDown);
+    }, [open]);
 
     return (
-        <div className="relative">
+        <div ref={containerRef} className="relative">
             <button
                 onClick={() => setOpen(!open)}
                 className="flex items-center justify-center gap-2 bg-primary-h2 font-bold text-shadow-xs min-w-24 px-4 py-1.5 rounded-lg hover:bg-primary-h1 cursor-pointer active:scale-95 transition-colors-transform-width duration-200">
@@ -18,19 +38,23 @@ const ModSelectButton = () => {
                     <div className="flex -space-x-3">
                         {
                             modCombination?.has(ModBitwise.Easy) &&
-                            <img src={"/icons/mods/ez.png"} alt={"EZ"} className="h-5"/>
+                            <ModBadgeIcon acronym="EZ" className="h-5" modBitwise={ModBitwise.Easy}/>
                         }
                         {
                             modCombination?.has(ModBitwise.HalfTime) &&
-                            <img src={"/icons/mods/ht.png"} alt={"HT"} className="h-5"/>
+                            <ModBadgeIcon acronym="HT" className="h-5" modBitwise={ModBitwise.HalfTime}/>
                         }
                         {
                             modCombination?.has(ModBitwise.HardRock) &&
-                            <img src={"/icons/mods/hr.png"} alt={"HR"} className="h-5"/>
+                            <ModBadgeIcon acronym="HR" className="h-5" modBitwise={ModBitwise.HardRock}/>
                         }
                         {
                             modCombination?.has(ModBitwise.DoubleTime) &&
-                            <img src={"/icons/mods/dt.png"} alt={"DT"} className="h-5"/>
+                            <ModBadgeIcon acronym="DT" className="h-5" modBitwise={ModBitwise.DoubleTime}/>
+                        }
+                        {
+                            modCombination?.has(ModBitwise.Hidden) &&
+                            <ModBadgeIcon acronym="HD" className="h-5" modBitwise={ModBitwise.Hidden}/>
                         }
                     </div>
                 )}
@@ -42,6 +66,7 @@ const ModSelectButton = () => {
                     <ModButton modBitwise={ModBitwise.HalfTime}/>
                     <ModButton modBitwise={ModBitwise.HardRock}/>
                     <ModButton modBitwise={ModBitwise.DoubleTime}/>
+                    <ModButton modBitwise={ModBitwise.Hidden}/>
                 </div>
             )}
         </div>

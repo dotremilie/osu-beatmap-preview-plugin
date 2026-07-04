@@ -6,9 +6,11 @@ import {
     StandardEasy,
     StandardHalfTime,
     StandardHardRock,
+    StandardHidden,
     StandardModCombination,
     StandardNoMod
 } from "osu-standard-stable";
+import ModBadgeIcon from "./ModBadgeIcon";
 
 interface ModButtonProps {
     modBitwise: ModBitwise;
@@ -16,7 +18,6 @@ interface ModButtonProps {
 
 const ModButton: FC<ModButtonProps> = ({modBitwise}) => {
     const [mod, setMod] = React.useState<IMod>(new StandardNoMod());
-    const [src, setSrc] = React.useState<string | null>(null);
 
     const {modCombination, setModCombination} = useBeatmapPreview();
 
@@ -24,19 +25,18 @@ const ModButton: FC<ModButtonProps> = ({modBitwise}) => {
         switch (modBitwise) {
             case ModBitwise.Easy:
                 setMod(new StandardEasy());
-                setSrc("/icons/mods/ez.png");
                 break;
             case ModBitwise.HalfTime:
                 setMod(new StandardHalfTime());
-                setSrc("/icons/mods/ht.png");
                 break;
             case ModBitwise.HardRock:
                 setMod(new StandardHardRock());
-                setSrc("/icons/mods/hr.png");
                 break;
             case ModBitwise.DoubleTime:
                 setMod(new StandardDoubleTime());
-                setSrc("/icons/mods/dt.png");
+                break;
+            case ModBitwise.Hidden:
+                setMod(new StandardHidden());
                 break;
         }
     }, []);
@@ -61,9 +61,7 @@ const ModButton: FC<ModButtonProps> = ({modBitwise}) => {
             onClick={() => setEnabled(!enabled)}>
             <div
                 className={`flex items-center justify-center h-12 ${enabled ? "w-32" : "w-24"} group-active:w-28 rounded-md transition-width duration-200 ease-out`}>
-                {
-                    src && <img src={src} alt={mod.acronym} className={`h-8 w-auto ${enabled ? "opacity-100" : "opacity-50"}`}/>
-                }
+                <ModBadgeIcon acronym={mod.acronym} modBitwise={modBitwise} muted={!enabled}/>
             </div>
             <div className={`flex flex-col w-full ${enabled ? "bg-primary-h1" : incompatible ? "bg-primary-b5" : "bg-primary-b2"} rounded-md items-start justify-center px-4`}>
                 <div className="font-bold">

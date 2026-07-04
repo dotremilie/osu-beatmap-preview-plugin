@@ -1,5 +1,6 @@
 import React, {useEffect, useRef} from "react";
 import browser from "webextension-polyfill";
+import type {BeatmapDifficultySection} from "osu-classes";
 import {StandardModCombination} from "osu-standard-stable";
 import {useTime} from "./contexts/TimeContext";
 import PlayerControls from "./ui/PlayerControls";
@@ -9,6 +10,8 @@ import {useBeatmapPreview} from "./contexts/BeatmapPreviewContext";
 const HASH_BEATMAP_ID_REGEX = /#(?:osu|taiko|fruits|mania)\/(\d+)/i;
 const DIRECT_BEATMAP_ID_REGEX = /^\/(?:b|beatmaps)\/(\d+)/i;
 const OSU_HOSTS = new Set(["osu.ppy.sh", "new.ppy.sh"]);
+
+type EffectiveDifficulty = Pick<BeatmapDifficultySection, "approachRate" | "overallDifficulty">;
 
 function App() {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -23,6 +26,7 @@ function App() {
         metadata,
         difficulty,
     } = useBeatmapPreview();
+    const effectiveDifficulty = getEffectiveDifficulty(difficulty);
 
     useEffect(() => {
         if (!canvasRef.current) {
@@ -56,56 +60,48 @@ function App() {
 
     return (
         <>
-            <div className="flex items-center justify-between bg-primary-b4 p-4">
-                <div className="flex flex-col">
-                    <div className="flex items-baseline w-full gap-1.5 max-w-full truncate">
-                        <span className="text-2xl font-bold truncate">
+            <div className="flex items-center justify-between gap-4 bg-primary-b4 p-4">
+                <div className="flex min-w-0 flex-1 flex-col">
+                    <div className="flex min-w-0 max-w-full items-baseline gap-1.5 overflow-hidden">
+                        <span className="min-w-0 truncate text-2xl font-bold">
                             {metadata?.title}
                         </span>
-                        <span className="text-xl truncate">
+                        <span className="min-w-0 truncate text-xl">
                             {metadata?.artist}
                         </span>
                     </div>
-                    <div className="flex items-center gap-2 w-full">
-                        <div className="text-xl">&#10687;</div>
-                        <div className="flex items-baseline w-full gap-1.5">
-                            <span className="font-bold">
+                    <div className="flex min-w-0 items-center gap-2">
+                        <div className="shrink-0 text-xl">&#10687;</div>
+                        <div className="flex min-w-0 items-baseline gap-1.5 overflow-hidden">
+                            <span className="min-w-0 truncate font-bold">
                                 {metadata?.version}
                             </span>
-                            <span className="font-light text-primary-l1">
+                            <span className="shrink-0 font-light text-primary-l1">
                                 mapped by
                             </span>
-                            <span>
+                            <span className="min-w-0 truncate">
                                 {metadata?.creator}
                             </span>
                         </div>
                     </div>
                 </div>
-                <div className="flex items-center gap-6 bg-primary-b5 py-2 px-4 rounded-lg">
-                    <div className="grid grid-cols-2 gap-x-4 text-sm flex-1">
-                        <div className="flex justify-between gap-4">
-                            <div>CS</div>
-                            <div className="font-bold">
-                                {formatDifficultyValue(difficulty?.circleSize)}
-                            </div>
+                <div className="flex w-40 shrink-0 items-center rounded-lg bg-primary-b5 px-3 py-2">
+                    <div className="grid w-full grid-cols-[auto_minmax(2.25rem,1fr)_auto_minmax(2.25rem,1fr)] gap-x-2 text-sm">
+                        <div>CS</div>
+                        <div className="text-right font-bold">
+                            {formatDifficultyValue(difficulty?.circleSize)}
                         </div>
-                        <div className="flex justify-between gap-4">
-                            <div>AR</div>
-                            <div className="font-bold">
-                                {formatDifficultyValue(difficulty?.approachRate)}
-                            </div>
+                        <div>AR</div>
+                        <div className="text-right font-bold">
+                            {formatDifficultyValue(effectiveDifficulty?.approachRate)}
                         </div>
-                        <div className="flex justify-between gap-4">
-                            <div>OD</div>
-                            <div className="font-bold">
-                                {formatDifficultyValue(difficulty?.overallDifficulty)}
-                            </div>
+                        <div>OD</div>
+                        <div className="text-right font-bold">
+                            {formatDifficultyValue(effectiveDifficulty?.overallDifficulty)}
                         </div>
-                        <div className="flex justify-between gap-4">
-                            <div>HP</div>
-                            <div className="font-bold">
-                                {formatDifficultyValue(difficulty?.drainRate)}
-                            </div>
+                        <div>HP</div>
+                        <div className="text-right font-bold">
+                            {formatDifficultyValue(difficulty?.drainRate)}
                         </div>
                     </div>
                 </div>
@@ -145,6 +141,45 @@ const getBeatmapIdFromUrl = (value?: string): string | null => {
     } catch {
         return null;
     }
+};
+
+const getEffectiveDifficulty = (difficulty: BeatmapDifficultySection | null): EffectiveDifficulty | null => {
+    if (!difficulty) {
+        return null;
+    }
+
+    const clockRate = difficulty.clockRate || 1;
+
+    return {
+        approachRate: calculateRateAdjustedApproachRate(difficulty.approachRate, clockRate),
+        overallDifficulty: calculateRateAdjustedOverallDifficulty(difficulty.overallDifficulty, clockRate),
+    };
+};
+
+const calculateRateAdjustedApproachRate = (approachRate: number, clockRate: number): number => {
+    const preempt = difficultyRange(approachRate, 1800, 1200, 450) / clockRate;
+
+    return preempt > 1200
+        ? (1800 - preempt) / 120
+        : (1200 - preempt) / 150 + 5;
+};
+
+const calculateRateAdjustedOverallDifficulty = (overallDifficulty: number, clockRate: number): number => {
+    const hitWindowGreat = difficultyRange(overallDifficulty, 80, 50, 20) / clockRate;
+
+    return (80 - hitWindowGreat) / 6;
+};
+
+const difficultyRange = (difficulty: number, min: number, mid: number, max: number): number => {
+    if (difficulty > 5) {
+        return mid + (max - mid) * (difficulty - 5) / 5;
+    }
+
+    if (difficulty < 5) {
+        return mid - (mid - min) * (5 - difficulty) / 5;
+    }
+
+    return mid;
 };
 
 const formatDifficultyValue = (value?: number): string => {
