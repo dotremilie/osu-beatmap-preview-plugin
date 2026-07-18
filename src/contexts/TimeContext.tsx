@@ -1,4 +1,4 @@
-import React, { createContext, ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 interface TimeContextProps {
     timestamp: number;
@@ -20,20 +20,38 @@ export const TimeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const animationFrameRef = useRef<number | null>(null);
     const startTimeRef = useRef<number>(0);
     const elapsedTimeRef = useRef<number>(0);
+    const timestampRef = useRef<number>(0);
+    const isRunningRef = useRef<boolean>(false);
 
-    const setTimestamp = (newTimestamp: number) => {
+    const setTimestamp = useCallback((newTimestamp: number) => {
+        timestampRef.current = newTimestamp;
         _setTimestamp(newTimestamp);
         elapsedTimeRef.current = newTimestamp;
 
-        if (isRunning) {
+        if (isRunningRef.current) {
             startTimeRef.current = performance.now();
         }
-    };
+    }, []);
 
     useEffect(() => {
         const updateTime = (currentTime: number) => {
+            if (!isRunningRef.current) {
+                return;
+            }
+
             const newTimestamp = elapsedTimeRef.current + (currentTime - startTimeRef.current);
-            _setTimestamp(newTimestamp);
+            const boundedTimestamp = totalLength > 0
+                ? Math.min(newTimestamp, totalLength)
+                : newTimestamp;
+            timestampRef.current = boundedTimestamp;
+            _setTimestamp(boundedTimestamp);
+
+            if (totalLength > 0 && boundedTimestamp >= totalLength) {
+                isRunningRef.current = false;
+                setIsRunning(false);
+                return;
+            }
+
             animationFrameRef.current = requestAnimationFrame(updateTime);
         };
 
@@ -45,38 +63,40 @@ export const TimeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return () => {
             if (animationFrameRef.current !== null) {
                 cancelAnimationFrame(animationFrameRef.current);
+                animationFrameRef.current = null;
             }
         };
-    }, [isRunning]);
+    }, [isRunning, totalLength]);
 
-    useEffect(() => {
-        if (totalLength > 0 && timestamp >= totalLength) {
-            reset();
+    const start = useCallback(() => {
+        if (isRunningRef.current) {
+            return;
         }
-    }, [timestamp, totalLength]);
 
-    const start = () => {
-        if (!isRunning) {
-            setIsRunning(true);
-            startTimeRef.current = performance.now();
+        isRunningRef.current = true;
+        setIsRunning(true);
+        startTimeRef.current = performance.now();
 
-            if (timestamp === 0) {
-                elapsedTimeRef.current = 0;
-            }
+        if (timestampRef.current === 0) {
+            elapsedTimeRef.current = 0;
         }
-    };
+    }, []);
 
-    const stop = () => {
-        if (isRunning) {
-            setIsRunning(false);
-            elapsedTimeRef.current = timestamp;
+    const stop = useCallback(() => {
+        if (!isRunningRef.current) {
+            return;
         }
-    };
 
-    const reset = () => {
+        isRunningRef.current = false;
+        setIsRunning(false);
+        elapsedTimeRef.current = timestampRef.current;
+    }, []);
+
+    const reset = useCallback(() => {
+        isRunningRef.current = false;
         setIsRunning(false);
         setTimestamp(0);
-    };
+    }, [setTimestamp]);
 
     return (
         <TimeContext.Provider value={{

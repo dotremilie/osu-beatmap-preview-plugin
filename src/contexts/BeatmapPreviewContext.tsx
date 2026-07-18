@@ -3,6 +3,9 @@ import {BeatmapDifficultySection, BeatmapMetadataSection} from "osu-classes";
 import {StandardModCombination} from "osu-standard-stable";
 import {StandardBeatmapPreview} from "osu-beatmap-preview";
 import {useTime} from "./TimeContext";
+import {getBeatmapModeFromText, getBeatmapPreviewStartTime} from "../utils/Beatmap";
+
+export type BeatmapLoadStatus = "idle" | "loading" | "loaded" | "unsupported-mode" | "error";
 
 interface BeatmapPreviewContextProps {
     beatmapId: string | null;
@@ -13,6 +16,11 @@ interface BeatmapPreviewContextProps {
     initializePreviewer: (canvas: HTMLCanvasElement) => void;
     loadBeatmap: () => Promise<boolean>;
     isLoaded: boolean;
+    loadStatus: BeatmapLoadStatus;
+    unsupportedMode: number | null;
+    previewTime: number;
+    volume: number;
+    setVolume: (volume: number) => void;
     metadata: BeatmapMetadataSection | null;
     difficulty: BeatmapDifficultySection | null;
 }
@@ -27,10 +35,28 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
     const [difficulty, setDifficulty] = useState<BeatmapDifficultySection | null>(null);
     const [modCombination, setModCombination] = useState<StandardModCombination | null>(null);
     const [previewerReady, setPreviewerReady] = useState(false);
-    const [isLoaded, setIsLoaded] = useState(false);
+    const [loadStatus, setLoadStatus] = useState<BeatmapLoadStatus>("idle");
+    const [unsupportedMode, setUnsupportedMode] = useState<number | null>(null);
+    const [previewTime, setPreviewTime] = useState(0);
+    const [volume, setVolumeState] = useState(0.5);
 
-    const {setTotalLength} = useTime();
+    const {timestamp, setTimestamp, setTotalLength} = useTime();
     const previewerRef = useRef<StandardBeatmapPreview | null>(null);
+    const currentTimestampRef = useRef(timestamp);
+    const initializedBeatmapIdRef = useRef<string | null>(null);
+    const clockRateRef = useRef(1);
+    currentTimestampRef.current = timestamp;
+
+    useEffect(() => {
+        const storedVolume = Number.parseFloat(localStorage.getItem("previewVolume") ?? "0.5");
+        setVolumeState(Number.isFinite(storedVolume) ? Math.min(1, Math.max(0, storedVolume)) : 0.5);
+    }, []);
+
+    const setVolume = useCallback((nextVolume: number) => {
+        const normalizedVolume = Math.min(1, Math.max(0, nextVolume));
+        setVolumeState(normalizedVolume);
+        localStorage.setItem("previewVolume", normalizedVolume.toString());
+    }, []);
 
     const initializePreviewer = useCallback((canvas: HTMLCanvasElement) => {
         previewerRef.current?.dispose();
@@ -43,14 +69,28 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
 
     const loadBeatmap = useCallback(async (): Promise<boolean> => {
         if (!previewerRef.current || !beatmapId) {
-            setIsLoaded(false);
+            setLoadStatus("idle");
             return false;
         }
 
-        setIsLoaded(false);
+        setLoadStatus("loading");
+        setUnsupportedMode(null);
 
         try {
             const text = await getBeatmapText(beatmapId);
+            const mode = getBeatmapModeFromText(text);
+
+            if (mode !== 0) {
+                previewerRef.current.clear();
+                setTotalLength(0);
+                setMetadata(null);
+                setDifficulty(null);
+                setPreviewTime(0);
+                setUnsupportedMode(mode);
+                setLoadStatus("unsupported-mode");
+                return false;
+            }
+
             const beatmap = previewerRef.current.loadBeatmapText(text, {
                 mods: modCombination?.bitwise ?? 0,
             });
@@ -58,17 +98,43 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
             setTotalLength(beatmap.totalLength || 1000);
             setMetadata(beatmap.metadata || null);
             setDifficulty(beatmap.difficulty || null);
-            previewerRef.current.render(0);
-            setIsLoaded(true);
+
+            let renderTimestamp = currentTimestampRef.current;
+            const clockRate = beatmap.difficulty.clockRate || 1;
+            const normalizedPreviewTime = getBeatmapPreviewStartTime(
+                beatmap.general.previewTime,
+                beatmap.totalLength,
+                clockRate,
+            );
+            setPreviewTime(normalizedPreviewTime);
+
+            if (initializedBeatmapIdRef.current !== beatmapId) {
+                renderTimestamp = normalizedPreviewTime;
+                initializedBeatmapIdRef.current = beatmapId;
+                setTimestamp(renderTimestamp);
+            } else if (clockRateRef.current !== clockRate) {
+                renderTimestamp = Math.min(
+                    currentTimestampRef.current * clockRateRef.current / clockRate,
+                    beatmap.totalLength,
+                );
+                setTimestamp(renderTimestamp);
+            }
+
+            clockRateRef.current = clockRate;
+            previewerRef.current.render(renderTimestamp);
+            setLoadStatus("loaded");
             return true;
         } catch (error) {
             console.error("Failed to load beatmap", error);
+            previewerRef.current.clear();
             setTotalLength(0);
             setMetadata(null);
             setDifficulty(null);
+            setPreviewTime(0);
+            setLoadStatus("error");
             return false;
         }
-    }, [beatmapId, modCombination, setTotalLength]);
+    }, [beatmapId, modCombination, setTimestamp, setTotalLength]);
 
     useEffect(() => {
         if (!previewerReady) {
@@ -88,7 +154,12 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
                 previewerRef,
                 initializePreviewer,
                 loadBeatmap,
-                isLoaded,
+                isLoaded: loadStatus === "loaded",
+                loadStatus,
+                unsupportedMode,
+                previewTime,
+                volume,
+                setVolume,
                 metadata,
                 difficulty,
             }}>
