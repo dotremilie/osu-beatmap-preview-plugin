@@ -1,6 +1,18 @@
-# osu-beatmap-preview-plugin
-
-Cross-browser Manifest V3 extension popup for previewing osu! beatmaps.
+<div align="center">
+  <img src="public/icons/logo-128.png" width="128" height="128" alt="osu! Beatmap Preview logo">
+  <h1>osu! Beatmap Preview</h1>
+  <p>Cross-browser Manifest V3 extension popup for previewing osu! beatmaps.</p>
+  <p>
+    <a href="https://github.com/dotremilie/osu-beatmap-preview-plugin/actions/workflows/ci.yml"><img src="https://github.com/dotremilie/osu-beatmap-preview-plugin/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+    <a href="https://github.com/dotremilie/osu-beatmap-preview-plugin/actions/workflows/publish-chrome.yml"><img src="https://github.com/dotremilie/osu-beatmap-preview-plugin/actions/workflows/publish-chrome.yml/badge.svg" alt="Chrome Web Store publishing status"></a>
+    <a href="https://github.com/dotremilie/osu-beatmap-preview-plugin/actions/workflows/publish-firefox.yml"><img src="https://github.com/dotremilie/osu-beatmap-preview-plugin/actions/workflows/publish-firefox.yml/badge.svg" alt="Firefox Add-ons publishing status"></a>
+  </p>
+  <p>
+    <a href="https://chromewebstore.google.com/detail/osu-beatmap-preview/agcdclhgkmnedlhjdcjpngeghcclagan">Chrome Web Store</a>
+    ·
+    <a href="https://addons.mozilla.org/en-US/firefox/addon/osu-beatmap-preview/">Firefox Add-ons</a>
+  </p>
+</div>
 
 The plugin consumes [`osu-beatmap-preview`](https://github.com/dotremilie/osu-beatmap-preview) for canvas rendering and owns browser-extension concerns such as active-tab detection, `.osu` fetching, playback controls, mod selection, and popup UI.
 

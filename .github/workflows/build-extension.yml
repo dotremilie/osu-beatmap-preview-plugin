@@ -1,0 +1,59 @@
+name: Build extension for stores
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Check release version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          manifest_version=$(node -p "require('./public/manifest.json').version")
+          package_version=$(node -p "require('./package.json').version")
+          if [[ "$RELEASE_TAG" != "v$manifest_version" || "$package_version" != "$manifest_version" ]]; then
+            echo "Release tag, manifest version, and package version must match."
+            exit 1
+          fi
+
+      - name: Install and verify
+        run: |
+          npm ci
+          npm audit
+          npm test
+          npm run build
+
+      - name: Package extension and reviewer source
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          mkdir -p release
+          (cd dist && zip -q -r "../release/extension-$RELEASE_TAG.zip" .)
+          git archive --format=zip --output="release/source-$RELEASE_TAG.zip" HEAD
+          unzip -Z -1 "release/extension-$RELEASE_TAG.zip" | grep -Fx manifest.json
+
+      - name: Share verified build
+        uses: actions/upload-artifact@v7
+        with:
+          name: store-release
+          path: |
+            dist/
+            release/*.zip
+          if-no-files-found: error

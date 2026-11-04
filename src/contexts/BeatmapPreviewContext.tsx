@@ -1,18 +1,23 @@
 import React, {createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState} from "react";
 import {BeatmapDifficultySection, BeatmapMetadataSection} from "osu-classes";
 import {StandardModCombination} from "osu-standard-stable";
-import {StandardBeatmapPreview} from "osu-beatmap-preview";
+import {StandardBeatmapPreviewer} from "osu-beatmap-preview";
 import {useTime} from "./TimeContext";
 import {getBeatmapModeFromText, getBeatmapPreviewStartTime} from "../utils/Beatmap";
+import {getStoredModBitwise, SELECTED_MODS_STORAGE_KEY} from "../utils/Mods";
 
 export type BeatmapLoadStatus = "idle" | "loading" | "loaded" | "unsupported-mode" | "error";
+
+const CURSOR_ENABLED_STORAGE_KEY = "previewCursorEnabled";
 
 interface BeatmapPreviewContextProps {
     beatmapId: string | null;
     setBeatmapId: (id: string | null) => void;
     modCombination: StandardModCombination | null;
     setModCombination: (combination: StandardModCombination | null) => void;
-    previewerRef: React.RefObject<StandardBeatmapPreview | null>;
+    cursorEnabled: boolean;
+    toggleCursor: () => void;
+    previewerRef: React.RefObject<StandardBeatmapPreviewer | null>;
     initializePreviewer: (canvas: HTMLCanvasElement) => void;
     loadBeatmap: () => Promise<boolean>;
     isLoaded: boolean;
@@ -33,7 +38,12 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
     const [beatmapId, setBeatmapId] = useState<string | null>(null);
     const [metadata, setMetadata] = useState<BeatmapMetadataSection | null>(null);
     const [difficulty, setDifficulty] = useState<BeatmapDifficultySection | null>(null);
-    const [modCombination, setModCombination] = useState<StandardModCombination | null>(null);
+    const [modCombination, setModCombinationState] = useState<StandardModCombination | null>(() => (
+        new StandardModCombination(
+            getStoredModBitwise(localStorage.getItem(SELECTED_MODS_STORAGE_KEY)),
+        )
+    ));
+    const [cursorEnabled, setCursorEnabled] = useState(() => localStorage.getItem(CURSOR_ENABLED_STORAGE_KEY) === "true");
     const [previewerReady, setPreviewerReady] = useState(false);
     const [loadStatus, setLoadStatus] = useState<BeatmapLoadStatus>("idle");
     const [unsupportedMode, setUnsupportedMode] = useState<number | null>(null);
@@ -41,7 +51,8 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
     const [volume, setVolumeState] = useState(0.5);
 
     const {timestamp, setTimestamp, setTotalLength} = useTime();
-    const previewerRef = useRef<StandardBeatmapPreview | null>(null);
+    const previewerRef = useRef<StandardBeatmapPreviewer | null>(null);
+    const cursorEnabledRef = useRef(cursorEnabled);
     const currentTimestampRef = useRef(timestamp);
     const initializedBeatmapIdRef = useRef<string | null>(null);
     const clockRateRef = useRef(1);
@@ -58,11 +69,29 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
         localStorage.setItem("previewVolume", normalizedVolume.toString());
     }, []);
 
+    const setModCombination = useCallback((combination: StandardModCombination | null) => {
+        setModCombinationState(combination);
+        localStorage.setItem(SELECTED_MODS_STORAGE_KEY, (combination?.bitwise ?? 0).toString());
+    }, []);
+
+    const toggleCursor = useCallback(() => {
+        const enabled = !cursorEnabledRef.current;
+        cursorEnabledRef.current = enabled;
+        setCursorEnabled(enabled);
+        localStorage.setItem(CURSOR_ENABLED_STORAGE_KEY, enabled.toString());
+
+        if (previewerRef.current) {
+            previewerRef.current.autoplay = enabled;
+            previewerRef.current.render(currentTimestampRef.current);
+        }
+    }, []);
+
     const initializePreviewer = useCallback((canvas: HTMLCanvasElement) => {
         previewerRef.current?.dispose();
-        previewerRef.current = new StandardBeatmapPreview(canvas, {
+        previewerRef.current = new StandardBeatmapPreviewer(canvas, {
             width: 640,
             height: 480,
+            autoplay: cursorEnabledRef.current,
         });
         setPreviewerReady(true);
     }, []);
@@ -91,16 +120,17 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
                 return false;
             }
 
-            const beatmap = previewerRef.current.loadBeatmapText(text, {
+            const prepared = previewerRef.current.loadBeatmapText(text, {
                 mods: modCombination?.bitwise ?? 0,
             });
+            const beatmap = prepared.beatmap;
 
             setTotalLength(beatmap.totalLength || 1000);
             setMetadata(beatmap.metadata || null);
             setDifficulty(beatmap.difficulty || null);
 
             let renderTimestamp = currentTimestampRef.current;
-            const clockRate = beatmap.difficulty.clockRate || 1;
+            const clockRate = prepared.clockRate || 1;
             const normalizedPreviewTime = getBeatmapPreviewStartTime(
                 beatmap.general.previewTime,
                 beatmap.totalLength,
@@ -151,6 +181,8 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
                 setBeatmapId,
                 modCombination,
                 setModCombination,
+                cursorEnabled,
+                toggleCursor,
                 previewerRef,
                 initializePreviewer,
                 loadBeatmap,

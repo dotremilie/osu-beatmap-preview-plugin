@@ -2,7 +2,7 @@
   "name": "osu! Beatmap Preview",
   "short_name": "osu! preview",
   "description": "An extension to preview osu! beatmaps directly in your browser.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "manifest_version": 3,
   "minimum_chrome_version": "121",
   "icons": {

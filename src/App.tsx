@@ -1,10 +1,10 @@
 import React, {useEffect, useRef, useState} from "react";
 import browser from "webextension-polyfill";
 import type {BeatmapDifficultySection} from "osu-classes";
-import {StandardModCombination} from "osu-standard-stable";
 import {MdErrorOutline, MdSystemUpdateAlt} from "react-icons/md";
 import {useTime} from "./contexts/TimeContext";
 import PlayerControls from "./ui/PlayerControls";
+import CursorToggleButton from "./ui/CursorToggleButton";
 import ModSelectButton from "./ui/mods/ModSelectButton";
 import {useBeatmapPreview} from "./contexts/BeatmapPreviewContext";
 import {getBeatmapLocationFromUrl, getBeatmapModeName} from "./utils/Beatmap";
@@ -34,7 +34,6 @@ function App() {
     const {
         beatmapId,
         setBeatmapId,
-        setModCombination,
         previewerRef,
         initializePreviewer,
         isLoaded,
@@ -66,12 +65,11 @@ function App() {
             const location = getBeatmapLocationFromUrl(tab?.url);
 
             setBeatmapId(location?.beatmapId ?? null);
-            setModCombination(new StandardModCombination());
             setActivePageStatus(location ? "beatmap" : "unavailable");
         };
 
         void onStartup().catch(console.error);
-    }, [setBeatmapId, setModCombination]);
+    }, [setBeatmapId]);
 
     useEffect(() => {
         if (isLoaded && beatmapId && autoStartedBeatmapIdRef.current !== beatmapId) {
@@ -338,7 +336,8 @@ function App() {
             )}
             <div className="relative h-[480px] w-[640px]">
                 {isLoaded && (
-                    <div className="absolute z-10 flex w-full items-end justify-end p-2">
+                    <div className="absolute z-10 flex w-full items-end justify-end gap-2 p-2">
+                        <CursorToggleButton/>
                         <ModSelectButton/>
                     </div>
                 )}

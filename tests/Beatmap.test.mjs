@@ -11,6 +11,7 @@ import {
     getBeatmapPreviewAudioUrl,
     getPreviewAudioOffset,
 } from "../src/utils/Audio.ts";
+import {getStoredModBitwise} from "../src/utils/Mods.ts";
 
 test("recognizes supported and unsupported osu! beatmap URLs", () => {
     assert.deepEqual(
@@ -57,4 +58,13 @@ test("reads the game mode from beatmap text and defaults old maps to standard", 
     assert.equal(getBeatmapModeName(1), "osu!taiko");
     assert.equal(getBeatmapModeName(2), "osu!catch");
     assert.equal(getBeatmapModeName(3), "osu!mania");
+});
+
+test("loads a valid stored mod combination and defaults invalid values to no mods", () => {
+    assert.equal(getStoredModBitwise("72"), 72);
+    assert.equal(getStoredModBitwise("0"), 0);
+    assert.equal(getStoredModBitwise(null), 0);
+    assert.equal(getStoredModBitwise("not-a-number"), 0);
+    assert.equal(getStoredModBitwise("-1"), 0);
+    assert.equal(getStoredModBitwise("1.5"), 0);
 });

@@ -1,3 +1,9 @@
+# 0.2.0
+
+- Updated `osu-beatmap-preview` from 0.2.0 to 0.4.0 for rendering fixes, follow points, and the autoplay cursor API.
+- Saved selected mods across popup sessions.
+- Added a cursor toggle next to Mods, with the choice saved across popup sessions.
+
 # 0.1.0
 
 - Updated `osu-beatmap-preview` to 0.2.0 for improved slider coverage.

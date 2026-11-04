@@ -1,0 +1,50 @@
+name: Publish Firefox Add-ons
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firefox-release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ !github.event.release.prerelease }}
+    uses: ./.github/workflows/build-extension.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Download verified build
+        uses: actions/download-artifact@v8
+        with:
+          name: store-release
+
+      - name: Submit to Firefox Add-ons
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ -z "$WEB_EXT_API_KEY" || -z "$WEB_EXT_API_SECRET" ]]; then
+            echo "AMO_JWT_ISSUER and AMO_JWT_SECRET must be configured."
+            exit 1
+          fi
+          npx --yes web-ext@10.8.0 sign \
+            --source-dir=dist \
+            --channel=listed \
+            --upload-source-code="release/source-$RELEASE_TAG.zip" \
+            --artifacts-dir=release/firefox \
+            --approval-timeout=0 \
+            --no-input
