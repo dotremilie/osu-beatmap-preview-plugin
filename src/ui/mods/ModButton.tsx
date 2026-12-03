@@ -57,10 +57,10 @@ const ModButton: FC<ModButtonProps> = ({modBitwise}) => {
 
     return (
         <button
-            className={`${enabled ? "bg-primary-h2 border-primary-h1" : incompatible ? "bg-primary-b6 border-primary-b5" :"bg-primary-b3 border-primary-b2"} group flex transition-transform duration-200  border-2  rounded-lg w-full cursor-pointer`}
+            className={`${enabled ? "bg-primary-h2 border-primary-h1" : incompatible ? "bg-primary-b6 border-primary-b5" :"bg-primary-b3 border-primary-b2"} group flex transition-transform duration-200 motion-reduce:transition-none border-2 rounded-lg w-full cursor-pointer`}
             onClick={() => setEnabled(!enabled)}>
             <div
-                className={`flex items-center justify-center h-12 ${enabled ? "w-32" : "w-24"} group-active:w-28 rounded-md transition-width duration-200 ease-out`}>
+                className={`flex items-center justify-center h-12 ${enabled ? "w-32" : "w-24"} group-active:w-28 rounded-md transition-[width] duration-200 ease-out motion-reduce:transition-none`}>
                 <ModBadgeIcon acronym={mod.acronym} modBitwise={modBitwise} muted={!enabled}/>
             </div>
             <div className={`flex flex-col w-full ${enabled ? "bg-primary-h1" : incompatible ? "bg-primary-b5" : "bg-primary-b2"} rounded-md items-start justify-center px-4`}>
