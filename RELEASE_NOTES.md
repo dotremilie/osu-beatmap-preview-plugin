@@ -5,6 +5,7 @@
 - Added an optional field for your own BeatConnect API key, and a notice when the hourly download limit is reached.
 - Fixed playback jumping back to its starting point when the timeline length changed.
 - Fixed animated follow points from imported skins playing too fast. Without an `AnimationFramerate` in `skin.ini`, the animation now loops once per second, as in osu!lazer.
+- Fixed animations from imported skins using low-resolution frames, or stopping early, when only some frames have an `@2x` version. Each frame now picks its own file, as in osu!lazer. Import the skin again to apply this to a skin you already added.
 
 # 0.2.0
 

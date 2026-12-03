@@ -306,13 +306,8 @@ function findSpriteEntry(
     zip: ZipArchive,
     baseName: string,
     rootPrefix?: string,
-    onlyDensity?: 1 | 2,
 ): SpriteMatch | null {
     for (const density of [2, 1] as const) {
-        if (onlyDensity !== undefined && density !== onlyDensity) {
-            continue;
-        }
-
         const suffix = density === 2 ? "@2x" : "";
 
         for (const ext of IMAGE_EXTENSIONS) {
@@ -342,8 +337,8 @@ function findSpriteSequence(
     const matches: SpriteMatch[] = [];
 
     for (let frame = 0; frame < MAX_SEQUENCE_FRAMES; frame++) {
-        // Every frame of an animation must share the first frame's pixel density.
-        const match = findSpriteEntry(zip, `${baseName}${separator}${frame}`, rootPrefix, matches[0]?.density);
+        // As in osu!lazer, each frame prefers its own @2x file and otherwise uses 1x.
+        const match = findSpriteEntry(zip, `${baseName}${separator}${frame}`, rootPrefix);
         if (!match) {
             break;
         }

@@ -113,15 +113,19 @@ test("finds the shallowest nested match deterministically", () => {
     assert.equal(zip.findEntry("cursor.png")?.name, "top/cursor.png");
 });
 
-test("keeps all frames of a sprite sequence at the first frame's density", async () => {
+test("picks @2x or 1x separately for each frame of a sprite sequence", async () => {
     const skin = await extractSkinPackage(createZip([
         {name: "skin.ini", data: "[General]\nName: Mixed\n"},
-        {name: "followpoint-0@2x.png", data: "a"},
-        {name: "followpoint-1.png", data: "b"},
-        {name: "followpoint-1@2x.png", data: "c"},
+        {name: "followpoint-0.png", data: "blank"},
+        {name: "followpoint-1.png", data: "one"},
+        {name: "followpoint-1@2x.png", data: "one-2x"},
+        {name: "followpoint-2@2x.png", data: "two-2x"},
+        {name: "followpoint-3.png", data: "three"},
     ]), "mixed.osk");
+    const frames = skin.slots.followPoint ?? [];
 
-    assert.deepEqual(skin.slots.followPoint?.map(frame => frame.density), [2, 2]);
+    assert.deepEqual(frames.map(frame => frame.density), [1, 2, 2, 1]);
+    assert.deepEqual(await Promise.all(frames.map(frame => frame.blob.text())), ["blank", "one-2x", "two-2x", "three"]);
 });
 
 test("surfaces real archive errors instead of masking them as 'no assets'", async () => {
