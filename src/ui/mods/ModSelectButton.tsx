@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 import {useBeatmapPreview} from "../../contexts/BeatmapPreviewContext";
 import ModButton from "./ModButton";
 import {ModBitwise} from "osu-classes";
@@ -31,8 +31,10 @@ const ModSelectButton = () => {
     return (
         <div ref={containerRef} className="relative">
             <button
+                type="button"
+                aria-expanded={open}
                 onClick={() => setOpen(!open)}
-                className="flex items-center justify-center gap-2 bg-primary-h2 font-bold text-shadow-xs min-w-24 px-4 py-1.5 rounded-lg hover:bg-primary-h1 cursor-pointer active:scale-95 transition-colors-transform-width duration-200">
+                className="flex h-9 items-center justify-center gap-2 bg-primary-h2 font-bold text-shadow-xs min-w-24 px-4 rounded-lg hover:bg-primary-h1 cursor-pointer active:scale-95 transition-[background-color,color,transform,scale,width] duration-200 motion-reduce:transition-none">
                 Mods
                 {modCombination && modCombination?.bitwise > 0 && (
                     <div className="flex -space-x-3">
@@ -61,7 +63,7 @@ const ModSelectButton = () => {
             </button>
             {open && (
                 <div
-                    className="absolute top-11 right-0 rounded-lg bg-primary-b4 flex flex-col items-center gap-2 p-2 z-10 w-64">
+                    className="popover-enter absolute top-11 right-0 z-20 flex w-64 flex-col items-center gap-2 rounded-lg bg-primary-b3 p-2 shadow-xl">
                     <ModButton modBitwise={ModBitwise.Easy}/>
                     <ModButton modBitwise={ModBitwise.HalfTime}/>
                     <ModButton modBitwise={ModBitwise.HardRock}/>
@@ -70,7 +72,6 @@ const ModSelectButton = () => {
                 </div>
             )}
         </div>
-
     );
 };
 

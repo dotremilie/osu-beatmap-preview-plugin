@@ -40,6 +40,9 @@
     "https://assets.ppy.sh/*",
     "https://b.ppy.sh/*"
   ],
+  "optional_host_permissions": [
+    "https://beatconnect.io/*"
+  ],
   "browser_specific_settings": {
     "gecko": {
       "id": "osu-beatmap-preview-plugin@dotremilie",

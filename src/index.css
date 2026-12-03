@@ -1,19 +1,5 @@
 @import "tailwindcss";
 
-html, body {
-    width: 640px;
-    overflow: hidden;
-    background: #000;
-    color: white;
-
-    margin: 0;
-    padding: 0;
-
-    font-family: 'Torus', sans-serif;
-    font-weight: 400;
-    font-size: 14px;
-}
-
 @font-face {
     font-family: 'Torus';
     src: url('/fonts/Torus Light.otf') format('opentype');
@@ -36,6 +22,21 @@ html, body {
     font-weight: 700;
     font-style: normal;
     font-display: swap;
+}
+
+html, body {
+    width: 656px;
+    height: 568px;
+    overflow: hidden;
+    background: #171a1c;
+    color: white;
+
+    margin: 0;
+    padding: 0;
+
+    font-family: 'Torus', sans-serif;
+    font-weight: 400;
+    font-size: 14px;
 }
 
 @theme {
@@ -61,4 +62,94 @@ html, body {
     --color-primary-b4: hsl(200, 10%, 20%);
     --color-primary-b5: hsl(200, 10%, 15%);
     --color-primary-b6: hsl(200, 10%, 10%);
+}
+
+button:focus-visible,
+input:focus-visible {
+    outline: 2px solid hsl(200, 100%, 70%);
+    outline-offset: 2px;
+}
+
+.thin-scrollbar {
+    scrollbar-color: hsl(200 20% 45%) transparent;
+    scrollbar-width: thin;
+}
+
+.tooltip {
+    animation: tooltip-enter 140ms ease-out both;
+}
+
+.popover-enter {
+    animation: popover-enter 180ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.loading-ring {
+    display: block;
+    width: 14px;
+    height: 14px;
+    border: 2px solid hsl(200 40% 75% / .3);
+    border-top-color: hsl(200 100% 75%);
+    border-radius: 50%;
+    animation: loading-spin 700ms linear infinite;
+}
+
+.loading-panel-ring {
+    width: 30px;
+    height: 30px;
+    border-width: 3px;
+}
+
+.loading-panel-exit {
+    animation: loading-panel-exit 220ms ease-in both;
+}
+
+.error-notice-enter {
+    animation: error-notice-enter 220ms ease-out both;
+}
+
+.error-notice-exit {
+    animation: error-notice-exit 180ms ease-in both;
+}
+
+@keyframes tooltip-enter {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes popover-enter {
+    from { opacity: 0; transform: translateY(-6px) scale(.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes loading-spin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes loading-panel-exit {
+    from { opacity: 1; transform: translateY(0); }
+    to { opacity: 0; transform: translateY(-8px); }
+}
+
+@keyframes error-notice-enter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes error-notice-exit {
+    from { opacity: 1; transform: translateY(0); }
+    to { opacity: 0; transform: translateY(-6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+
+    button:active {
+        scale: 1 !important;
+    }
 }
