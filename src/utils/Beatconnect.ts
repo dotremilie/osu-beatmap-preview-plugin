@@ -356,10 +356,10 @@ export function createBeatmapSetLoader(deps: BeatmapSetLoaderDependencies = {}):
                 }
                 console.warn(`Beatconnect rejected the API key (${response.status}), downloading without it`);
             } catch (error) {
+                // The error is neither logged nor passed on: a browser may quote a rejected header value in it.
                 if (signal.aborted) {
-                    throw error;
+                    throw createAbortError();
                 }
-                // The error is not logged: a browser may quote a rejected header value in it.
                 console.warn("Authenticated Beatconnect request failed, downloading without the key");
             }
         }

@@ -490,6 +490,34 @@ test("never sends the API key through the development proxy", async () => {
     assert.equal(calls[0].headers.has("Token"), false);
 });
 
+test("never logs the API key, even when a malformed one meets a cancelled load", async t => {
+    let currentTime = 1_000_000;
+    let caller;
+    const logged = [];
+    t.mock.method(console, "warn", (...args) => logged.push(args.map(String).join(" ")));
+    const loader = createBeatmapSetLoader({
+        fetchImpl: async () => ok({etag: '"v1"'}),
+        cache: createMockPersistentCache(() => currentTime),
+        now: () => currentTime,
+        maxMemoryEntries: 0,
+        getApiKey: async () => {
+            if (!caller) {
+                return "";
+            }
+            caller.abort();
+            await new Promise(resolve => setTimeout(resolve, 5));
+            return "hidden\u0000value";
+        },
+    });
+
+    await loader.load("241526");
+    currentTime += REVALIDATE_AFTER_MS;
+    caller = new AbortController();
+    await assert.rejects(() => loader.load("241526", {signal: caller.signal}), {name: "AbortError"});
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.deepEqual(logged.filter(line => line.includes("hidden")), []);
+});
+
 test("keeps the cached copy when refreshing it stalls", async () => {
     let currentTime = 1_000_000;
     let stall = false;
