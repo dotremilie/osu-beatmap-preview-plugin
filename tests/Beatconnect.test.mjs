@@ -474,6 +474,43 @@ test("sends a saved API key only as a header and falls back to anonymous downloa
     assert.equal(calls[2].init.headers.has("Token"), false);
 });
 
+test("never sends the API key through the development proxy", async () => {
+    const calls = [];
+    const loader = createBeatmapSetLoader({
+        fetchImpl: async (_url, init) => {
+            calls.push(init);
+            return ok();
+        },
+        cache: createMockPersistentCache(),
+        buildUrl: id => getBeatconnectDownloadUrl(id, true),
+        getApiKey: async () => "secret",
+    });
+
+    await loader.load("1");
+    assert.equal(calls[0].headers.has("Token"), false);
+});
+
+test("keeps the cached copy when refreshing it stalls", async () => {
+    let currentTime = 1_000_000;
+    let stall = false;
+    const loader = createBeatmapSetLoader({
+        fetchImpl: (_url, init) => stall
+            ? new Promise((_resolve, reject) => {
+                init.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+            })
+            : Promise.resolve(ok({etag: '"v1"'})),
+        cache: createMockPersistentCache(() => currentTime),
+        now: () => currentTime,
+        maxMemoryEntries: 0,
+        timeoutMs: 10,
+    });
+
+    await loader.load("241526");
+    currentTime += REVALIDATE_AFTER_MS;
+    stall = true;
+    assert.equal((await loader.load("241526")).difficulties.length, 2);
+});
+
 test("remembers a rate limit across loader instances", async () => {
     const values = new Map();
     const storage = createBeatconnectStorage(

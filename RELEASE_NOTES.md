@@ -5,8 +5,6 @@
 - Added an optional field for your own BeatConnect API key, and a notice when the hourly download limit is reached.
 - Fixed playback jumping back to its starting point when the timeline length changed.
 - Fixed animated follow points from imported skins playing too fast. Without an `AnimationFramerate` in `skin.ini`, the animation now loops once per second, as in osu!lazer.
-- Fixed the trailing follow point looking almost black on the default skin. Needs a new `osu-beatmap-preview` release (not in 0.5.0).
-- Fixed follow points from imported skins being drawn too small and without osu!lazer's cropping. Needs a new `osu-beatmap-preview` release (not in 0.5.0).
 
 # 0.2.0
 

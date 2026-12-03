@@ -339,13 +339,16 @@ export function createBeatmapSetLoader(deps: BeatmapSetLoaderDependencies = {}):
         signal: AbortSignal,
     ): Promise<Response> => {
         const url = buildUrl(beatmapSetId);
-        const apiKey = (await deps.getApiKey?.().catch(() => null))?.trim();
+        // The key only ever goes to Beatconnect itself, never through a development proxy.
+        const apiKey = url.startsWith("https://beatconnect.io/")
+            ? (await deps.getApiKey?.().catch(() => null))?.trim()
+            : undefined;
 
         if (apiKey) {
-            const authorized = new Headers(headers);
-            authorized.set("Token", apiKey);
-
             try {
+                const authorized = new Headers(headers);
+                authorized.set("Token", apiKey);
+
                 // Redirects are refused so the key can never be forwarded to another host.
                 const response = await fetchImpl(url, {headers: authorized, signal, redirect: "error"});
                 if (!REJECTED_KEY_STATUS_CODES.has(response.status)) {
@@ -356,7 +359,8 @@ export function createBeatmapSetLoader(deps: BeatmapSetLoaderDependencies = {}):
                 if (signal.aborted) {
                     throw error;
                 }
-                console.warn("Authenticated Beatconnect request failed, downloading without the key", error);
+                // The error is not logged: a browser may quote a rejected header value in it.
+                console.warn("Authenticated Beatconnect request failed, downloading without the key");
             }
         }
 
@@ -519,7 +523,8 @@ export function createBeatmapSetLoader(deps: BeatmapSetLoaderDependencies = {}):
             return rememberInMemory(beatmapSetId, downloaded ?? cached!.archive);
         } catch (error) {
             // An old copy is still better than none when the server cannot be asked.
-            if (cached && !controller.signal.aborted) {
+            // A stall also aborts the controller, but it fails with an ordinary error.
+            if (cached && !(controller.signal.aborted && isAbortError(error))) {
                 console.warn(`Could not refresh beatmapset ${beatmapSetId}, using the cached copy`, error);
                 return rememberInMemory(beatmapSetId, cached.archive);
             }
