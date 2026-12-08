@@ -6,7 +6,7 @@ import {IconCheck, IconChevronDown} from "./Icons";
 const MENU_WIDTH = 240;
 const MENU_MARGIN = 8;
 
-/** Header difficulty picker for beatmapsets loaded from a local .osz. */
+/** Header difficulty picker for beatmapsets loaded from a local or cached remote .osz. */
 function DifficultySelect({label}: { label: string }) {
     const {availableDifficulties, selectedDifficultyIndex, selectArchiveDifficulty} = useBeatmapPreview();
     const buttonRef = useRef<HTMLButtonElement>(null);

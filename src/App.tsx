@@ -11,6 +11,7 @@ import AnimatedNumber from "./ui/AnimatedNumber";
 import Tooltip from "./ui/Tooltip";
 import LoadingPanel from "./ui/LoadingPanel";
 import ErrorNotice from "./ui/ErrorNotice";
+import FullAudioBadge from "./ui/FullAudioBadge";
 import {IconDownload, IconSettings, IconUpload} from "./ui/Icons";
 import {type BeatmapSource, useBeatmapPreview} from "./contexts/BeatmapPreviewContext";
 import {
@@ -591,6 +592,7 @@ function App() {
                                 <SettingsToggleButton
                                     open={settingsOpen}
                                     onClick={() => setSettingsOpen(prev => !prev)}/>
+                                {isLoaded && !audioError && <FullAudioBadge/>}
                                 {isLoaded && audioError && (
                                     <button
                                         type="button"

@@ -1,6 +1,7 @@
 import React, {useRef, useState} from "react";
 import {getTrackBackground, Range} from "react-range";
 import {type BeatmapSource, useBeatmapPreview} from "../contexts/BeatmapPreviewContext";
+import BeatconnectSettings from "./BeatconnectSettings";
 import BeatmapInputPanel from "./BeatmapInputPanel";
 import {IconCheck, IconClose, IconSettings, IconTrash, IconUpload} from "./Icons";
 import Tooltip from "./Tooltip";
@@ -13,6 +14,13 @@ interface SettingsDrawerProps {
     onLoadSource: (source: BeatmapSource) => void;
 }
 
+const formatCacheBytes = (bytes: number): string => {
+    if (bytes < 1024 * 1024) {
+        return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    }
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
 const SettingsDrawer = ({open, onClose, tabBeatmapId, tabBeatmapSetId, onLoadSource}: SettingsDrawerProps) => {
     const {
         settings,
@@ -24,9 +32,14 @@ const SettingsDrawer = ({open, onClose, tabBeatmapId, tabBeatmapSetId, onLoadSou
         deleteSkin,
         skinLoading,
         skinIssue,
+        beatmapCacheStats,
+        clearBeatmapCache,
+        beatconnectAccess,
+        enableFullBeatmaps,
     } = useBeatmapPreview();
 
     const [importingSkin, setImportingSkin] = useState(false);
+    const [clearingCache, setClearingCache] = useState(false);
     const [skinError, setSkinError] = useState<string | null>(null);
     const skinFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -57,6 +70,15 @@ const SettingsDrawer = ({open, onClose, tabBeatmapId, tabBeatmapSetId, onLoadSou
             await deleteSkin(id);
         } catch (error) {
             setSkinError(error instanceof Error ? error.message : "Could not delete skin.");
+        }
+    };
+
+    const handleClearBeatmapCache = async () => {
+        setClearingCache(true);
+        try {
+            await clearBeatmapCache();
+        } finally {
+            setClearingCache(false);
         }
     };
 
@@ -207,6 +229,30 @@ const SettingsDrawer = ({open, onClose, tabBeatmapId, tabBeatmapSetId, onLoadSou
                         label="Start at preview point"
                         checked={settings.startAtPreviewPoint}
                         onChange={startAtPreviewPoint => updateSettings({startAtPreviewPoint})}/>
+                </SettingsSection>
+
+                <SettingsSection title="Full audio">
+                    <SettingSwitch
+                        label="Load full audio (.osz)"
+                        checked={settings.loadFullBeatmap && beatconnectAccess !== false}
+                        onChange={enabled => enabled
+                            ? enableFullBeatmaps()
+                            : updateSettings({loadFullBeatmap: false})}/>
+                    <BeatconnectSettings/>
+                    {beatmapCacheStats.count > 0 && (
+                        <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2 text-xs text-primary-l2">
+                            <span className="truncate tabular-nums">
+                                {beatmapCacheStats.count} cached · {formatCacheBytes(beatmapCacheStats.totalBytes)}
+                            </span>
+                            <button
+                                type="button"
+                                disabled={clearingCache}
+                                onClick={() => void handleClearBeatmapCache()}
+                                className="shrink-0 rounded-md bg-primary-b3 px-2 py-1 font-bold text-white transition-[background-color,transform,scale] duration-200 hover:bg-primary-b2 active:scale-95 disabled:opacity-50 cursor-pointer">
+                                {clearingCache ? "Clearing..." : "Clear"}
+                            </button>
+                        </div>
+                    )}
                 </SettingsSection>
             </div>
         </aside>

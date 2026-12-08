@@ -291,6 +291,7 @@ test("normalizes preview settings, clamps ranges, and migrates legacy cursor pre
             showFollowPoints: false,
             autoPlayOnOpen: false,
             startAtPreviewPoint: false,
+            loadFullBeatmap: false,
         }, true),
         {
             backgroundDim: 100,
@@ -301,6 +302,7 @@ test("normalizes preview settings, clamps ranges, and migrates legacy cursor pre
             showFollowPoints: false,
             autoPlayOnOpen: false,
             startAtPreviewPoint: false,
+            loadFullBeatmap: false,
         },
     );
 });

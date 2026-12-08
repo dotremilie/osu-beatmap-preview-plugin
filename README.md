@@ -82,3 +82,14 @@ You can also open a local `.osu` or `.osz` file with **Open .osu / .osz** in Set
 ## Skins
 
 Import an `.osk` skin with **Import .osk** in Settings and switch between your skins there. Skins are stored on your device, and Argon is the default.
+
+## Full audio
+
+The preview starts with the short osu! audio clip. Once you choose **Enable full audio**, which grants access to `beatconnect.io`, the background script downloads the whole beatmapset (`.osz`) from [BeatConnect](https://beatconnect.io/) and the popup switches to the full audio and background when it arrives. Closing the popup does not cancel the download.
+
+- **Cache:** sets are kept in IndexedDB (up to 20 sets or 384 MiB, 128 MiB per set, least recently used removed first). A cached set is checked again after a week if BeatConnect gave it a version header (`ETag` or `Last-Modified`), or sooner (at most hourly) when the current `.osu` from osu! differs from the packed one.
+- **Limits:** without an API key, BeatConnect allows only a few downloads per IP each hour. The extension waits as long as the server asks and keeps using the audio clip meanwhile.
+- **API key:** BeatConnect supporters can save their own key in Settings to avoid that limit. No key is included in the extension; never commit one.
+- **Opting out:** turn off **Load full audio (.osz)** in Settings. **Clear** empties the cache.
+
+See [PRIVACY.md](PRIVACY.md) for what is sent where.

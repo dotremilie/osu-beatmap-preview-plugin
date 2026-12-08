@@ -14,7 +14,21 @@ import {
     getBeatmapModeFromText,
     getBeatmapPreviewStartTime,
 } from "../utils/Beatmap";
-import {type BeatmapArchive, type BeatmapArchiveDifficulty} from "../utils/BeatmapArchive";
+import {
+    type BeatmapArchive,
+    type BeatmapArchiveDifficulty,
+    findArchiveDifficultyIndex,
+    isArchiveOutdated,
+} from "../utils/BeatmapArchive";
+import {type BeatmapCacheStats, getBeatmapCacheStats} from "../utils/BeatmapCache";
+import {hasBeatconnectAccess, requestBeatconnectAccess} from "../utils/BeatconnectAccess";
+import {BeatconnectLimitError, isAbortError} from "../utils/Beatconnect";
+import {
+    beatmapSetLoader,
+    clearBeatmapSets,
+    getBeatconnectApiKey,
+    saveBeatconnectApiKey,
+} from "../utils/BeatmapSetClient";
 import {isExtensionRuntime} from "../utils/ExtensionRuntime";
 import {assertInputFileSize} from "../utils/ZipArchive";
 import {getStoredModBitwise, SELECTED_MODS_STORAGE_KEY} from "../utils/Mods";
@@ -42,13 +56,23 @@ import {
 } from "../utils/SkinStorage";
 
 export type BeatmapLoadStatus = "idle" | "loading" | "loaded" | "unsupported-mode" | "error";
+export type RemoteArchiveStatus = "idle" | "needs-permission" | "loading" | "ready" | "rate-limited" | "error";
 
 export type BeatmapSource =
     | { kind: "remote"; beatmapId: string; beatmapSetId?: string | null }
     | { kind: "local-osu"; id: string; fileName: string; text: string }
     | { kind: "local-osz"; id: string; archive: BeatmapArchive; difficultyIndex: number };
 
+interface RemoteUpgradeTarget {
+    readonly sourceKey: string;
+    readonly beatmapId: string;
+    readonly beatmapSetId: string;
+    readonly audioPath: string;
+    readonly bgPath: string;
+}
+
 const EMPTY_DIFFICULTIES: readonly BeatmapArchiveDifficulty[] = [];
+const EMPTY_CACHE_STATS: BeatmapCacheStats = {count: 0, totalBytes: 0};
 
 const getBeatmapSourceKey = (source: BeatmapSource | null): string | null => {
     if (!source) {
@@ -90,11 +114,20 @@ interface BeatmapPreviewContextProps {
     deleteSkin: (id: string) => Promise<void>;
     skinLoading: boolean;
     skinIssue: string | null;
+    beatmapCacheStats: BeatmapCacheStats;
+    clearBeatmapCache: () => Promise<void>;
+    /** `null` while the permission is still being looked up. */
+    beatconnectAccess: boolean | null;
+    enableFullBeatmaps: () => void;
+    beatconnectApiKey: string;
+    saveApiKey: (apiKey: string) => Promise<void>;
+    rateLimitRetryAt: number | null;
     previewerRef: React.RefObject<StandardBeatmapPreviewer | null>;
     initializePreviewer: (canvas: HTMLCanvasElement) => void;
     loadBeatmap: () => Promise<boolean>;
     isLoaded: boolean;
     loadStatus: BeatmapLoadStatus;
+    remoteArchiveStatus: RemoteArchiveStatus;
     unsupportedMode: number | null;
     previewTime: number;
     beatmapTotalLength: number;
@@ -148,6 +181,14 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
     const [canvasElement, setCanvasElement] = useState<HTMLCanvasElement | null>(null);
     const [previewerReady, setPreviewerReady] = useState(false);
     const [loadStatus, setLoadStatus] = useState<BeatmapLoadStatus>("idle");
+    const [remoteArchiveStatus, setRemoteArchiveStatus] = useState<RemoteArchiveStatus>("idle");
+    const [remoteArchive, setRemoteArchive] = useState<{ beatmapSetId: string; archive: BeatmapArchive } | null>(null);
+    const [remoteTarget, setRemoteTarget] = useState<RemoteUpgradeTarget | null>(null);
+    const [beatmapCacheStats, setBeatmapCacheStats] = useState<BeatmapCacheStats>(EMPTY_CACHE_STATS);
+    const [beatconnectAccess, setBeatconnectAccess] = useState<boolean | null>(null);
+    const [beatconnectApiKey, setBeatconnectApiKey] = useState("");
+    const [rateLimitRetryAt, setRateLimitRetryAt] = useState<number | null>(null);
+    const [remoteRetryToken, setRemoteRetryToken] = useState(0);
     const [unsupportedMode, setUnsupportedMode] = useState<number | null>(null);
     const [previewTime, setPreviewTime] = useState(0);
     const [beatmapTotalLength, setBeatmapTotalLength] = useState(0);
@@ -164,6 +205,8 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
     const loadedSkinArchiveRef = useRef<{ id: string; archive: DecodedSkinArchive } | null>(null);
     const archiveAudioRef = useRef<{ key: string; url: string } | null>(null);
     const archiveBackgroundRef = useRef<{ key: string; url: string } | null>(null);
+    const remoteArchiveRef = useRef<{ beatmapSetId: string; archive: BeatmapArchive } | null>(null);
+    const activeRemoteTargetRef = useRef<RemoteUpgradeTarget | null>(null);
     const settingsRef = useRef(settings);
     const currentTimestampRef = useRef(timestamp);
     const initializedSourceKeyRef = useRef<string | null>(null);
@@ -171,6 +214,8 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
     const beatmapLoadSeqRef = useRef(0);
     settingsRef.current = settings;
     currentTimestampRef.current = timestamp;
+    remoteArchiveRef.current = remoteArchive;
+    activeRemoteTargetRef.current = remoteTarget;
 
     const beatmapKey = getBeatmapSourceKey(beatmapSource);
 
@@ -255,6 +300,25 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
         };
     }, [refreshSkins]);
 
+    const refreshBeatmapCacheStats = useCallback(async () => {
+        const stats = await getBeatmapCacheStats();
+        setBeatmapCacheStats(stats);
+    }, []);
+
+    const clearBeatmapCache = useCallback(async () => {
+        await clearBeatmapSets();
+        setBeatmapCacheStats(EMPTY_CACHE_STATS);
+    }, []);
+
+    useEffect(() => {
+        void hasBeatconnectAccess().then(setBeatconnectAccess);
+        void getBeatconnectApiKey().then(setBeatconnectApiKey).catch(console.error);
+    }, []);
+
+    useEffect(() => {
+        void refreshBeatmapCacheStats();
+    }, [refreshBeatmapCacheStats]);
+
     const selectArchiveDifficulty = useCallback((index: number) => {
         setBeatmapSource(prev => {
             if (!prev) {
@@ -268,6 +332,42 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
                 }
 
                 return {...prev, difficultyIndex: clamped};
+            }
+
+            if (prev.kind === "remote") {
+                const activeRemoteArchive = remoteArchiveRef.current;
+                if (!activeRemoteArchive || activeRemoteArchive.archive.difficulties.length === 0) {
+                    return prev;
+                }
+
+                const clamped = Math.max(0, Math.min(index, activeRemoteArchive.archive.difficulties.length - 1));
+                const chosen = activeRemoteArchive.archive.difficulties[clamped];
+                if (!chosen) {
+                    return prev;
+                }
+
+                if (chosen.beatmapId) {
+                    if (chosen.beatmapId === prev.beatmapId) {
+                        return prev;
+                    }
+
+                    // A copy fetched from osu! is newer than the packed one, so keep it.
+                    if (!cachedBeatmapTexts.has(chosen.beatmapId)) {
+                        rememberBeatmapText(chosen.beatmapId, chosen.text);
+                    }
+                    return {
+                        kind: "remote",
+                        beatmapId: chosen.beatmapId,
+                        beatmapSetId: activeRemoteArchive.beatmapSetId,
+                    };
+                }
+
+                return {
+                    kind: "local-osz",
+                    id: `remote-osz:${activeRemoteArchive.beatmapSetId}`,
+                    archive: activeRemoteArchive.archive,
+                    difficultyIndex: clamped,
+                };
             }
 
             return prev;
@@ -321,6 +421,19 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
             }
             previewer.render(currentTimestampRef.current);
         }
+    }, []);
+
+    const enableFullBeatmaps = useCallback(() => {
+        // The request has to start before anything else, while the click still counts.
+        const request = requestBeatconnectAccess();
+        updateSettings({loadFullBeatmap: true});
+        void request.then(setBeatconnectAccess);
+    }, [updateSettings]);
+
+    const saveApiKey = useCallback(async (apiKey: string) => {
+        await saveBeatconnectApiKey(apiKey);
+        setBeatconnectApiKey(apiKey.trim());
+        setRemoteRetryToken(token => token + 1);
     }, []);
 
     const setVolume = useCallback((nextVolume: number) => {
@@ -467,9 +580,14 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
         if (!beatmapSource) {
             preparedBeatmapRef.current = null;
             initializedSourceKeyRef.current = null;
+            remoteArchiveRef.current = null;
+            activeRemoteTargetRef.current = null;
             previewerRef.current?.clear();
             revokeArchiveAudio();
             revokeArchiveBackground();
+            setRemoteArchive(null);
+            setRemoteTarget(null);
+            setRemoteArchiveStatus("idle");
             setTotalLength(0);
             setBeatmapTotalLength(0);
             setMetadata(null);
@@ -519,9 +637,14 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
             if (mode !== 0) {
                 initializedSourceKeyRef.current = null;
                 preparedBeatmapRef.current = null;
+                remoteArchiveRef.current = null;
+                activeRemoteTargetRef.current = null;
                 previewerRef.current?.clear();
                 revokeArchiveAudio();
                 revokeArchiveBackground();
+                setRemoteArchive(null);
+                setRemoteTarget(null);
+                setRemoteArchiveStatus("idle");
                 setTotalLength(0);
                 setBeatmapTotalLength(0);
                 setMetadata(null);
@@ -566,9 +689,17 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
             const audioPath = beatmap.general.audioFilename?.trim() ?? "";
             const bgPath = beatmap.events.backgroundPath?.trim() ?? "";
 
+            const cachedRemoteArchive = beatmapSource.kind === "remote"
+                && resolvedSetId
+                && settingsRef.current.loadFullBeatmap
+                ? beatmapSetLoader.getMemoryCached(resolvedSetId)
+                    ?? (remoteArchiveRef.current?.beatmapSetId === resolvedSetId ? remoteArchiveRef.current.archive : null)
+                : null;
             const activeArchive = beatmapSource.kind === "local-osz"
                 ? {keyPrefix: beatmapSource.id, archive: beatmapSource.archive}
-                : null;
+                : cachedRemoteArchive && resolvedSetId
+                    ? {keyPrefix: `remote-osz:${resolvedSetId}`, archive: cachedRemoteArchive}
+                    : null;
 
             if (activeArchive) {
                 const audioKey = audioPath ? `${activeArchive.keyPrefix}:${audioPath.toLowerCase()}` : null;
@@ -633,6 +764,51 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
                 }
             }
 
+            if (beatmapSource.kind === "remote" && resolvedSetId && sourceKey) {
+                const nextTarget: RemoteUpgradeTarget = {
+                    sourceKey,
+                    beatmapId: beatmapSource.beatmapId,
+                    beatmapSetId: resolvedSetId,
+                    audioPath,
+                    bgPath,
+                };
+                activeRemoteTargetRef.current = nextTarget;
+                setRemoteTarget(prev => (
+                    prev
+                    && prev.sourceKey === nextTarget.sourceKey
+                    && prev.beatmapSetId === nextTarget.beatmapSetId
+                    && prev.audioPath === nextTarget.audioPath
+                    && prev.bgPath === nextTarget.bgPath
+                        ? prev
+                        : nextTarget
+                ));
+
+                if (cachedRemoteArchive) {
+                    const nextRemoteArchive = {beatmapSetId: resolvedSetId, archive: cachedRemoteArchive};
+                    remoteArchiveRef.current = nextRemoteArchive;
+                    setRemoteArchive(prev => (
+                        prev?.beatmapSetId === resolvedSetId && prev.archive === cachedRemoteArchive
+                            ? prev
+                            : nextRemoteArchive
+                    ));
+                    setRemoteArchiveStatus("ready");
+                } else {
+                    if (remoteArchiveRef.current?.beatmapSetId !== resolvedSetId) {
+                        remoteArchiveRef.current = null;
+                        setRemoteArchive(null);
+                    }
+                    if (!settingsRef.current.loadFullBeatmap) {
+                        setRemoteArchiveStatus("idle");
+                    }
+                }
+            } else {
+                activeRemoteTargetRef.current = null;
+                remoteArchiveRef.current = null;
+                setRemoteTarget(null);
+                setRemoteArchive(null);
+                setRemoteArchiveStatus("idle");
+            }
+
             const initialTimelineLength = getTimelineTotalLength(
                 beatmap.totalLength || 0,
                 nextHasFullAudio,
@@ -683,9 +859,14 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
             console.error("Failed to load beatmap", error);
             initializedSourceKeyRef.current = null;
             preparedBeatmapRef.current = null;
+            remoteArchiveRef.current = null;
+            activeRemoteTargetRef.current = null;
             previewerRef.current?.clear();
             revokeArchiveAudio();
             revokeArchiveBackground();
+            setRemoteArchive(null);
+            setRemoteTarget(null);
+            setRemoteArchiveStatus("idle");
             setTotalLength(0);
             setBeatmapTotalLength(0);
             setMetadata(null);
@@ -705,13 +886,153 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
         void loadBeatmap();
     }, [loadBeatmap]);
 
+    useEffect(() => {
+        if (!remoteTarget) {
+            setRemoteArchiveStatus("idle");
+            return;
+        }
+
+        if (!settings.loadFullBeatmap) {
+            setRemoteArchiveStatus(prev => (prev === "ready" ? prev : "idle"));
+            return;
+        }
+
+        if (remoteArchiveRef.current?.beatmapSetId === remoteTarget.beatmapSetId) {
+            setRemoteArchiveStatus("ready");
+            return;
+        }
+
+        if (!beatconnectAccess) {
+            setRemoteArchiveStatus(beatconnectAccess === null ? "idle" : "needs-permission");
+            return;
+        }
+
+        let cancelled = false;
+        const controller = new AbortController();
+        setRemoteArchiveStatus("loading");
+
+        const upgradeRemoteBeatmap = async () => {
+            try {
+                let archive = await beatmapSetLoader.load(remoteTarget.beatmapSetId, {
+                    signal: controller.signal,
+                });
+                const currentText = cachedBeatmapTexts.get(remoteTarget.beatmapId);
+
+                if (currentText && isArchiveOutdated(archive, {
+                    beatmapId: remoteTarget.beatmapId,
+                    text: currentText,
+                    audioPath: remoteTarget.audioPath,
+                })) {
+                    archive = await beatmapSetLoader.load(remoteTarget.beatmapSetId, {
+                        signal: controller.signal,
+                        outdated: true,
+                    });
+                }
+
+                if (cancelled || activeRemoteTargetRef.current?.sourceKey !== remoteTarget.sourceKey) {
+                    return;
+                }
+
+                const target = activeRemoteTargetRef.current;
+                const audioKey = target.audioPath
+                    ? `remote-osz:${target.beatmapSetId}:${target.audioPath.toLowerCase()}`
+                    : null;
+                const bgKey = target.bgPath
+                    ? `remote-osz:${target.beatmapSetId}:${target.bgPath.toLowerCase()}`
+                    : null;
+
+                const [audioBlob, bgBlob] = await Promise.all([
+                    target.audioPath && archiveAudioRef.current?.key !== audioKey
+                        ? readArchiveBlob(archive, target.audioPath)
+                        : Promise.resolve(null),
+                    target.bgPath && archiveBackgroundRef.current?.key !== bgKey
+                        ? readArchiveBlob(archive, target.bgPath)
+                        : Promise.resolve(null),
+                ]);
+
+                if (cancelled || activeRemoteTargetRef.current?.sourceKey !== remoteTarget.sourceKey) {
+                    return;
+                }
+
+                if (audioKey && archiveAudioRef.current?.key === audioKey) {
+                    setAudioUrl(archiveAudioRef.current.url);
+                    setAudioStartTime(0);
+                    setHasFullAudio(true);
+                } else if (audioBlob && audioBlob.size > 0 && audioKey) {
+                    revokeArchiveAudio();
+                    const url = URL.createObjectURL(audioBlob);
+                    archiveAudioRef.current = {key: audioKey, url};
+                    setAudioUrl(url);
+                    setAudioStartTime(0);
+                    setHasFullAudio(true);
+                }
+
+                if (bgKey && archiveBackgroundRef.current?.key === bgKey) {
+                    setBackgroundUrl(archiveBackgroundRef.current.url);
+                } else if (bgBlob && bgBlob.size > 0 && bgKey) {
+                    revokeArchiveBackground();
+                    const url = URL.createObjectURL(bgBlob);
+                    archiveBackgroundRef.current = {key: bgKey, url};
+                    setBackgroundUrl(url);
+                }
+
+                const nextRemoteArchive = {beatmapSetId: target.beatmapSetId, archive};
+                remoteArchiveRef.current = nextRemoteArchive;
+                setRemoteArchive(nextRemoteArchive);
+                setRemoteArchiveStatus("ready");
+                void refreshBeatmapCacheStats();
+            } catch (error) {
+                if (cancelled) {
+                    return;
+                }
+
+                // Aborted from elsewhere, e.g. the cache was cleared mid-download.
+                if (isAbortError(error)) {
+                    setRemoteArchiveStatus("idle");
+                    return;
+                }
+
+                console.warn(`Could not load full .osz for beatmapset ${remoteTarget.beatmapSetId}`, error);
+                if (activeRemoteTargetRef.current?.sourceKey !== remoteTarget.sourceKey) {
+                    return;
+                }
+
+                if (error instanceof BeatconnectLimitError) {
+                    setRateLimitRetryAt(error.retryAt);
+                    setRemoteArchiveStatus("rate-limited");
+                } else {
+                    setRemoteArchiveStatus("error");
+                }
+            }
+        };
+
+        void upgradeRemoteBeatmap();
+
+        return () => {
+            cancelled = true;
+            controller.abort();
+        };
+    }, [
+        beatconnectAccess,
+        refreshBeatmapCacheStats,
+        remoteRetryToken,
+        remoteTarget,
+        revokeArchiveAudio,
+        revokeArchiveBackground,
+        settings.loadFullBeatmap,
+    ]);
+
     const availableDifficulties = beatmapSource?.kind === "local-osz"
         ? beatmapSource.archive.difficulties
-        : EMPTY_DIFFICULTIES;
+        : beatmapSource?.kind === "remote" && remoteArchive
+            ? remoteArchive.archive.difficulties
+            : EMPTY_DIFFICULTIES;
 
     const selectedDifficultyIndex = beatmapSource?.kind === "local-osz"
         ? beatmapSource.difficultyIndex
-        : -1;
+        : beatmapSource?.kind === "remote" && remoteArchive
+            ? findArchiveDifficultyIndex(remoteArchive.archive, beatmapSource.beatmapId, beatmapDetails?.version)
+            : -1;
 
     return (
         <BeatmapPreviewContext.Provider
@@ -734,11 +1055,19 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
                 deleteSkin,
                 skinLoading,
                 skinIssue,
+                beatmapCacheStats,
+                clearBeatmapCache,
+                beatconnectAccess,
+                enableFullBeatmaps,
+                beatconnectApiKey,
+                saveApiKey,
+                rateLimitRetryAt,
                 previewerRef,
                 initializePreviewer,
                 loadBeatmap,
                 isLoaded: loadStatus === "loaded" && previewerReady,
                 loadStatus,
+                remoteArchiveStatus,
                 unsupportedMode,
                 previewTime,
                 beatmapTotalLength,
