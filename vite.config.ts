@@ -8,6 +8,15 @@ const rootDir = fileURLToPath(new URL('.', import.meta.url))
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: {
+    proxy: {
+      '/osu-proxy': {
+        target: 'https://osu.ppy.sh',
+        changeOrigin: true,
+        rewrite: path => path.replace(/^\/osu-proxy/, ''),
+      },
+    },
+  },
   build: {
     rollupOptions: {
       input: {
