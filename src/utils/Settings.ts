@@ -7,6 +7,7 @@ export interface PreviewSettings {
     readonly showFollowPoints: boolean;
     readonly autoPlayOnOpen: boolean;
     readonly startAtPreviewPoint: boolean;
+    readonly loadFullBeatmap: boolean;
 }
 
 export const DEFAULT_PREVIEW_SETTINGS: PreviewSettings = {
@@ -18,6 +19,7 @@ export const DEFAULT_PREVIEW_SETTINGS: PreviewSettings = {
     showFollowPoints: true,
     autoPlayOnOpen: true,
     startAtPreviewPoint: true,
+    loadFullBeatmap: true,
 };
 
 const SETTINGS_STORAGE_KEY = "previewSettings";
@@ -55,6 +57,9 @@ export function normalizePreviewSettings(raw: unknown, legacyCursorEnabled?: boo
         startAtPreviewPoint: typeof record.startAtPreviewPoint === "boolean"
             ? record.startAtPreviewPoint
             : DEFAULT_PREVIEW_SETTINGS.startAtPreviewPoint,
+        loadFullBeatmap: typeof record.loadFullBeatmap === "boolean"
+            ? record.loadFullBeatmap
+            : DEFAULT_PREVIEW_SETTINGS.loadFullBeatmap,
     };
 }
 

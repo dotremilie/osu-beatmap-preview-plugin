@@ -15,6 +15,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: path => path.replace(/^\/osu-proxy/, ''),
       },
+      '/beatconnect-proxy': {
+        target: 'https://beatconnect.io',
+        changeOrigin: true,
+        rewrite: path => path.replace(/^\/beatconnect-proxy/, ''),
+      },
     },
   },
   build: {

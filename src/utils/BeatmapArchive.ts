@@ -14,6 +14,7 @@ export interface BeatmapArchiveDifficulty {
 export interface BeatmapArchive {
     readonly archiveName: string;
     readonly difficulties: readonly BeatmapArchiveDifficulty[];
+    hasFile(relativePath: string): boolean;
     getFileBlob(relativePath: string, mimeType?: string): Promise<Blob | null>;
 }
 
@@ -43,6 +44,54 @@ function parseOsuHeaderMetadata(
         version: rawVersion,
         mode,
     };
+}
+
+export function findArchiveDifficultyIndex(
+    archive: BeatmapArchive,
+    beatmapId?: string | null,
+    version?: string | null,
+): number {
+    if (beatmapId) {
+        const byId = archive.difficulties.findIndex(item => item.beatmapId === beatmapId);
+        if (byId !== -1) {
+            return byId;
+        }
+    }
+
+    const normalizedVersion = version?.trim().toLowerCase();
+    if (normalizedVersion) {
+        const byVersion = archive.difficulties.findIndex(
+            item => item.version.trim().toLowerCase() === normalizedVersion,
+        );
+        if (byVersion !== -1) {
+            return byVersion;
+        }
+    }
+
+    return -1;
+}
+
+const normalizeOsuText = (text: string): string => text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
+
+/**
+ * Whether an archive lags behind the current .osu of one of its difficulties, i.e. the mapper
+ * has updated the set since the archive was packed.
+ */
+export function isArchiveOutdated(
+    archive: BeatmapArchive,
+    current: { beatmapId: string; text: string; audioPath: string },
+): boolean {
+    if (current.audioPath && !archive.hasFile(current.audioPath)) {
+        return true;
+    }
+
+    const packed = archive.difficulties.find(item => item.beatmapId === current.beatmapId);
+    if (!packed) {
+        // Very old .osu files carry no BeatmapID, so absence proves nothing for them.
+        return archive.difficulties.every(item => item.beatmapId !== null);
+    }
+
+    return normalizeOsuText(packed.text) !== normalizeOsuText(current.text);
 }
 
 /**
@@ -106,6 +155,7 @@ export async function loadBeatmapArchiveFromZip(zip: ZipArchive): Promise<Beatma
     return {
         archiveName,
         difficulties: selected,
+        hasFile: relativePath => Boolean(zip.findEntry(relativePath.trim())),
         async getFileBlob(relativePath: string, mimeType?: string): Promise<Blob | null> {
             const trimmed = relativePath.trim();
             if (!trimmed) {
