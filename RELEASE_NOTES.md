@@ -1,3 +1,12 @@
+# Unreleased
+
+- Added custom skins: import an `.osk` file in Settings and switch between your skins.
+- Added opening a local `.osu` or `.osz` file by choosing it or dropping it on the popup. An `.osz` also provides the full audio, the background, and a difficulty picker.
+- Redesigned the popup with a settings drawer, tooltips, and reworked player and mod controls.
+- Fixed playback jumping back to its starting point when the timeline length changed.
+- Fixed animated follow points from imported skins playing too fast. Without an `AnimationFramerate` in `skin.ini`, the animation now loops once per second, as in osu!lazer.
+- Fixed animations from imported skins using low-resolution frames, or stopping early, when only some frames have an `@2x` version. Each frame now picks its own file, as in osu!lazer. Import the skin again to apply this to a skin you already added.
+
 # 0.2.0
 
 - Updated `osu-beatmap-preview` from 0.2.0 to 0.4.0 for rendering fixes, follow points, and the autoplay cursor API.

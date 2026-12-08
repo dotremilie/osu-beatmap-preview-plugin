@@ -76,3 +76,9 @@ https://osu.ppy.sh/beatmapsets/...#osu/...
 ```
 
 Then open the extension popup. The plugin reads the active tab URL, extracts the beatmap id, fetches `https://osu.ppy.sh/osu/{beatmapId}`, and renders the beatmap through `osu-beatmap-preview`.
+
+You can also open a local `.osu` or `.osz` file with **Open .osu / .osz** in Settings, or drop it on the popup. An `.osz` plays its full audio and background and lists its difficulties.
+
+## Skins
+
+Import an `.osk` skin with **Import .osk** in Settings and switch between your skins there. Skins are stored on your device, and Argon is the default.

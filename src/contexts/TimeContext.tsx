@@ -56,6 +56,8 @@ export const TimeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         };
 
         if (isRunning) {
+            // This also runs when the length changes mid-playback, so resume from the current position.
+            elapsedTimeRef.current = timestampRef.current;
             startTimeRef.current = performance.now();
             animationFrameRef.current = requestAnimationFrame(updateTime);
         }

@@ -8,21 +8,18 @@ const run = (promise: Promise<unknown>): void => {
 };
 
 const updateActionForTab = async (tabId: number, url?: string): Promise<void> => {
-    const isAvailable = isBeatmapPageUrl(url);
+    const isBeatmapPage = isBeatmapPageUrl(url);
 
-    await Promise.all([
-        isAvailable ? browser.action.enable(tabId) : browser.action.disable(tabId),
-        browser.action.setTitle({
-            tabId,
-            title: isAvailable
-                ? "Preview this osu! beatmap"
-                : "Open an osu! beatmap to use this extension",
-        }),
-    ]);
+    await browser.action.setTitle({
+        tabId,
+        title: isBeatmapPage
+            ? "Preview this osu! beatmap"
+            : "Open osu! Beatmap Preview",
+    });
 };
 
 const syncAllTabs = async (): Promise<void> => {
-    await browser.action.disable();
+    await browser.action.enable();
     const tabs = await browser.tabs.query({});
 
     await Promise.all(tabs.map(tab => tab.id === undefined
