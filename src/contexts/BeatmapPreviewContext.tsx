@@ -101,6 +101,7 @@ interface BeatmapPreviewContextProps {
     audioUrl: string | null;
     audioStartTime: number;
     hasFullAudio: boolean;
+    reportAudioDuration: (url: string, durationMs: number) => void;
     backgroundUrl: string | null;
     volume: number;
     setVolume: (volume: number) => void;
@@ -148,6 +149,7 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
     const [canvasElement, setCanvasElement] = useState<HTMLCanvasElement | null>(null);
     const [previewerReady, setPreviewerReady] = useState(false);
     const [loadStatus, setLoadStatus] = useState<BeatmapLoadStatus>("idle");
+    const [loadedSourceKey, setLoadedSourceKey] = useState<string | null>(null);
     const [unsupportedMode, setUnsupportedMode] = useState<number | null>(null);
     const [previewTime, setPreviewTime] = useState(0);
     const [beatmapTotalLength, setBeatmapTotalLength] = useState(0);
@@ -164,6 +166,7 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
     const loadedSkinArchiveRef = useRef<{ id: string; archive: DecodedSkinArchive } | null>(null);
     const archiveAudioRef = useRef<{ key: string; url: string } | null>(null);
     const archiveBackgroundRef = useRef<{ key: string; url: string } | null>(null);
+    const loadedAudioDurationRef = useRef<{ url: string; durationMs: number } | null>(null);
     const settingsRef = useRef(settings);
     const currentTimestampRef = useRef(timestamp);
     const initializedSourceKeyRef = useRef<string | null>(null);
@@ -180,8 +183,19 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
 
     const revokeArchiveAudio = useCallback(() => {
         if (archiveAudioRef.current) {
+            if (loadedAudioDurationRef.current?.url === archiveAudioRef.current.url) {
+                loadedAudioDurationRef.current = null;
+            }
             URL.revokeObjectURL(archiveAudioRef.current.url);
             archiveAudioRef.current = null;
+        }
+    }, []);
+
+    const reportAudioDuration = useCallback((url: string, durationMs: number) => {
+        if (Number.isFinite(durationMs) && durationMs > 0) {
+            loadedAudioDurationRef.current = {url, durationMs};
+        } else if (loadedAudioDurationRef.current?.url === url) {
+            loadedAudioDurationRef.current = null;
         }
     }, []);
 
@@ -481,6 +495,7 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
             setHasFullAudio(false);
             setBackgroundUrl(null);
             setUnsupportedMode(null);
+            setLoadedSourceKey(null);
             setLoadStatus("idle");
             return false;
         }
@@ -490,6 +505,7 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
 
         // Reloading the same source (e.g. after a mod change) keeps the UI mounted instead of flashing a loader.
         if (initializedSourceKeyRef.current !== sourceKey) {
+            setLoadedSourceKey(null);
             setLoadStatus("loading");
         }
 
@@ -533,6 +549,7 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
                 setHasFullAudio(false);
                 setBackgroundUrl(null);
                 setUnsupportedMode(mode);
+                setLoadedSourceKey(null);
                 setLoadStatus("unsupported-mode");
                 return false;
             }
@@ -633,10 +650,17 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
                 }
             }
 
+            const knownAudioDuration = nextAudioUrl && loadedAudioDurationRef.current?.url === nextAudioUrl
+                ? loadedAudioDurationRef.current.durationMs
+                : 0;
+            if (!knownAudioDuration) {
+                loadedAudioDurationRef.current = null;
+            }
+
             const initialTimelineLength = getTimelineTotalLength(
                 beatmap.totalLength || 0,
                 nextHasFullAudio,
-                0,
+                knownAudioDuration,
                 clockRate,
             );
 
@@ -673,6 +697,7 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
                 previewerRef.current.render(renderTimestamp);
             }
 
+            setLoadedSourceKey(sourceKey);
             setLoadStatus("loaded");
             return true;
         } catch (error) {
@@ -696,6 +721,7 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
             setAudioStartTime(0);
             setHasFullAudio(false);
             setBackgroundUrl(null);
+            setLoadedSourceKey(null);
             setLoadStatus("error");
             return false;
         }
@@ -737,7 +763,7 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
                 previewerRef,
                 initializePreviewer,
                 loadBeatmap,
-                isLoaded: loadStatus === "loaded" && previewerReady,
+                isLoaded: loadStatus === "loaded" && previewerReady && loadedSourceKey === beatmapKey,
                 loadStatus,
                 unsupportedMode,
                 previewTime,
@@ -745,6 +771,7 @@ export const BeatmapPreviewProvider: React.FC<{ children: ReactNode }> = ({child
                 audioUrl,
                 audioStartTime,
                 hasFullAudio,
+                reportAudioDuration,
                 backgroundUrl,
                 volume,
                 setVolume,

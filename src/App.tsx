@@ -96,6 +96,7 @@ function App() {
         audioUrl,
         audioStartTime,
         hasFullAudio,
+        reportAudioDuration,
         backgroundUrl,
         volume,
         metadata,
@@ -496,10 +497,12 @@ function App() {
                         const audio = audioRef.current;
 
                         if (audio) {
+                            const durationMs = Number.isFinite(audio.duration) ? audio.duration * 1000 : 0;
                             audio.volume = volume;
                             audio.defaultPlaybackRate = audioPlaybackRate;
                             audio.playbackRate = audioPlaybackRate;
-                            setAudioDuration(Number.isFinite(audio.duration) ? audio.duration * 1000 : 0);
+                            setAudioDuration(durationMs);
+                            reportAudioDuration(audioUrl, durationMs);
                         }
                     }}
                     onCanPlay={() => {
@@ -509,6 +512,7 @@ function App() {
                     onError={() => {
                         setAudioReady(false);
                         setAudioDuration(0);
+                        reportAudioDuration(audioUrl, 0);
                         setAudioError("Audio preview unavailable");
                     }}
                     onEnded={() => {
@@ -585,7 +589,7 @@ function App() {
                         </div>
                     )}
 
-                    {(isLoaded || activePageStatus === "empty") && (
+                    {(isLoaded || showStatusNotice) && (
                         <div className="pointer-events-none absolute inset-x-0 top-0 z-25 flex w-full items-start justify-between gap-2 p-2">
                             <div className="pointer-events-auto flex items-center gap-2">
                                 <SettingsToggleButton
